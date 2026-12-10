@@ -1,0 +1,15 @@
+# 本机运行时产生的文件，不入库
+users.json
+用户数据/
+streamlit.log
+.streamlit.pid
+__pycache__/
+*.pyc
+.DS_Store
+
+# 图标源文件（体积大，仓库里保留 icon.icns 即可）
+assets/*.png
+assets/icon.iconset/
+
+# 本地启动器不需要上云
+启动生词本.command

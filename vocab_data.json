@@ -1,0 +1,18 @@
+{
+  "words": [],
+  "recite_log": {
+    "abandon": {
+      "status": "known",
+      "pack": "cet4",
+      "date": "2026-12-10",
+      "times": 1
+    },
+    "benefit": {
+      "status": "forgot",
+      "pack": "cet4",
+      "date": "2026-12-10",
+      "times": 1
+    }
+  },
+  "settings": {}
+}
