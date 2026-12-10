@@ -596,13 +596,20 @@ input, textarea{background:var(--paper2)!important;color:var(--ink)!important;
 .art-anchor + [data-testid="stHorizontalBlock"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) button{
   background:#F6E5E1!important;color:#8A3A32!important;border-color:#B07870!important;}
 
-.lib-card{display:grid;grid-template-columns:1.15fr 1.5fr 0.85fr 0.9fr;gap:1px;
-  background:var(--line);border:1px solid var(--line);margin:8px 0;
-  border-radius:12px;overflow:hidden;}
-.lib-card>div{background:var(--paper2);padding:11px 15px;font-size:13px;color:var(--ink);}
-.lib-word{font-family:Georgia,"Songti SC",serif;font-size:18px!important;}
-.lib-head{background:var(--paper3)!important;font-family:Georgia,serif;font-size:10px!important;
-  letter-spacing:2px;color:var(--accent)!important;}
+/* 错词列表：只列词条，详情点进去才看词组例句 */
+.lib-head{font-family:Georgia,serif;font-size:10px;letter-spacing:2px;
+  color:var(--accent);text-transform:uppercase;padding:2px 0 4px;}
+/* 列表每一行：去掉多余留白，让条目紧凑成清单 */
+[class*="st-key-librow_"]{padding:0!important;gap:0!important;}
+[class*="st-key-librow_"] [data-testid="stHorizontalBlock"]{gap:0.6rem;}
+[class*="st-key-librow_"] [data-testid="stMarkdownContainer"] p{margin:0!important;}
+[class*="st-key-librow_"] [data-testid="stVerticalBlock"]{gap:0!important;}
+[class*="st-key-librow_"] button{padding:2px 10px!important;min-height:1.9rem!important;}
+.lib-word{font-family:Georgia,"Songti SC",serif;font-size:18px!important;
+  color:var(--ink);letter-spacing:.3px;}
+.lib-mean{font-size:13px;color:var(--ink);line-height:1.55;}
+.lib-meta{font-size:11px;color:var(--muted);letter-spacing:.4px;}
+.lib-sep{height:1px;background:var(--line);opacity:.4;margin:0;}
 .footer-note{text-align:center;color:var(--muted);font-size:11px;letter-spacing:2px;
   margin-top:28px;padding-top:14px;border-top:1px solid var(--line);}
 
@@ -864,7 +871,7 @@ with _quit:
         st.rerun()
 
 tab_review, tab_library, tab_packs, tab_add, tab_data = st.tabs(
-    ["今日复习", "我的词库", "词库包", "添加单词", "说明与数据"]
+    ["今日复习", "我的错词", "词库包", "添加单词", "说明与数据"]
 )
 
 # ------------------------------ 今日复习 -----------------------------------
@@ -986,109 +993,43 @@ with tab_review:
         else:
             st.caption("未来 7 天暂时没有安排。")
 
-# ------------------------------ 我的词库 -----------------------------------
+# ------------------------------ 我的错词 -----------------------------------
 with tab_library:
-    col_title, col_clear = st.columns([3, 1])
-    with col_title:
-        st.subheader(f"词库一览 · 共 {len(words)} 个单词")
-    with col_clear:
-        if words:
-            if st.button("清除所有词库", key="clear_all_words"):
-                st.session_state["confirm_clear"] = True
+    # 两层结构：列表只显示词条，点「查看」才进详情看词组和例句
+    detail_id = st.session_state.get("lib_detail_id")
+    detail_item = next((w for w in words if w["id"] == detail_id), None) if detail_id else None
 
-    # 清除确认：需要二次确认，防止误删
-    if st.session_state.get("confirm_clear"):
-        st.warning(f"确定要删除全部 {len(words)} 个单词吗？此操作无法撤销。建议先去【说明与数据】导出备份。")
-        yes, no = st.columns([1, 1])
-        if yes.button("确认清除全部", key="confirm_clear_yes"):
-            data["words"] = []
-            save_data(data)
-            st.session_state["confirm_clear"] = False
-            st.success("已清除所有单词")
-            st.rerun()
-        if no.button("取消", key="confirm_clear_no"):
-            st.session_state["confirm_clear"] = False
+    if detail_item is not None:
+        # ==================== 详情层 ====================
+        if st.button("← 返回错词列表", key="lib_back"):
+            st.session_state["lib_detail_id"] = None
             st.rerun()
 
-    if not words:
-        st.info("还没有单词。去【添加单词】开始吧。")
-    else:
-        keyword = st.text_input("搜索单词（输入一部分即可）",
-                                placeholder="例如：abandon")
-        shown_words = [w for w in words
-                       if keyword.strip().lower() in w["word"].lower()]
+        render_word_card(detail_item, True)
 
-        st.caption(f"找到 {len(shown_words)} 个")
-        # 词库列表分页，避免上千行一次性渲染卡顿
-        lib_size = st.session_state.get("lib_page_size", 10)
-        lib_total = max(1, (len(shown_words) + lib_size - 1) // lib_size)
-        lib_page = st.session_state.get("lib_page", 1)
-        lib_page = max(1, min(lib_page, lib_total))
-        st.session_state["lib_page"] = lib_page
-        lib_words = shown_words[(lib_page - 1) * lib_size: lib_page * lib_size]
+        stage_txt = STAGE_NAME.get(int(detail_item.get("stage", 0)), "新词")
+        st.caption(
+            f"加入于 {detail_item.get('added_at') or '—'}"
+            f"　·　复习阶段 {stage_txt}"
+            f"　·　已复习 {detail_item.get('review_count', 0)} 次"
+            f"　·　下次复习 {detail_item.get('next_review') or '—'}"
+        )
 
-        st.html("""
-        <div class="lib-card">
-          <div class="lib-head">单词</div><div class="lib-head">意思</div>
-          <div class="lib-head">复习阶段</div><div class="lib-head">下次复习</div>
-        </div>
-        """)
-        for w in lib_words:
-            meaning = esc(w.get("meaning_cn"))
-            meaning = meaning if meaning else '<span class="empty-line">暂无释义</span>'
-            st.html(f"""
-            <div class="lib-card">
-              <div class="lib-word">{esc(w['word'])}</div>
-              <div>{meaning}</div>
-              <div>{esc(STAGE_NAME.get(int(w.get('stage', 0)), '新词'))}</div>
-              <div>{esc(w.get('next_review', ''))}</div>
-            </div>
-            """)
-
-        # 词库列表翻页
-        st.html('<div class="pager-anchor"></div>')
-        lp1, lp2, lp3, lp4 = st.columns([1, 2, 1, 1.4])
-        with lp1:
-            if st.button("上一页", key="lib_prev", disabled=lib_page <= 1):
-                st.session_state["lib_page"] = lib_page - 1
-                st.rerun()
-        with lp2:
-            st.caption(f"第 {lib_page} / {lib_total} 页")
-        with lp3:
-            if st.button("下一页", key="lib_next", disabled=lib_page >= lib_total):
-                st.session_state["lib_page"] = lib_page + 1
-                st.rerun()
-        with lp4:
-            new_lib_size = st.selectbox("每页", [10, 20, 50],
-                                        index=[10, 20, 50].index(lib_size),
-                                        key="lib_size_sel", label_visibility="collapsed")
-            if new_lib_size != lib_size:
-                st.session_state["lib_page_size"] = new_lib_size
-                st.session_state["lib_page"] = 1
-                st.rerun()
-
-        st.write("")
-        st.markdown("#### 查看 / 编辑某个单词")
-        options = {f"{w['word']}（{w.get('meaning_cn', '暂无释义')}）": w["id"]
-                   for w in shown_words}
-        if options:
-            chosen = st.selectbox("选择一个单词", list(options.keys()))
-            target = next(w for w in words if w["id"] == options[chosen])
-
+        with st.expander("编辑这个单词"):
             with st.form("edit_form"):
-                e_word = st.text_input("单词", value=target["word"])
-                e_phonetic = st.text_input("音标", value=target.get("phonetic", ""))
-                e_meaning = st.text_input("中文释义", value=target.get("meaning_cn", ""))
-                e_en = st.text_area("英文解释", value=target.get("definition_en", ""), height=80)
+                e_word = st.text_input("单词", value=detail_item["word"])
+                e_phonetic = st.text_input("音标", value=detail_item.get("phonetic", ""))
+                e_meaning = st.text_input("中文释义", value=detail_item.get("meaning_cn", ""))
+                e_en = st.text_area("英文解释", value=detail_item.get("definition_en", ""), height=80)
                 e_phrases = st.text_area("常用词组（一行一条）",
-                                         value="\n".join(target.get("phrases", [])), height=90)
+                                         value="\n".join(detail_item.get("phrases", [])), height=90)
                 e_examples = st.text_area("例句（一行一条）",
-                                          value="\n".join(target.get("examples", [])), height=90)
-                e_note = st.text_area("自己的笔记", value=target.get("note", ""), height=60)
+                                          value="\n".join(detail_item.get("examples", [])), height=90)
+                e_note = st.text_area("自己的笔记", value=detail_item.get("note", ""), height=60)
                 saved = st.form_submit_button("保存修改")
             if saved:
-                target.update({
-                    "word": e_word.strip() or target["word"],
+                detail_item.update({
+                    "word": e_word.strip() or detail_item["word"],
                     "phonetic": e_phonetic.strip(),
                     "meaning_cn": e_meaning.strip(),
                     "definition_en": e_en.strip(),
@@ -1100,12 +1041,110 @@ with tab_library:
                 st.success("已保存")
                 st.rerun()
 
-            confirm = st.checkbox("我确定要删除这个单词")
-            if st.button("删除这个单词", disabled=not confirm):
-                data["words"] = [w for w in words if w["id"] != target["id"]]
+        with st.expander("删除这个单词"):
+            del_ok = st.checkbox("我确定要删除这个单词", key="del_confirm")
+            if st.button("删除", key="del_word", disabled=not del_ok):
+                data["words"] = [w for w in words if w["id"] != detail_item["id"]]
                 save_data(data)
+                st.session_state["lib_detail_id"] = None
                 st.success("已删除")
                 st.rerun()
+
+    else:
+        # ==================== 列表层 ====================
+        col_title, col_clear = st.columns([3, 1])
+        with col_title:
+            st.subheader(f"错词本 · 共 {len(words)} 个词")
+            st.caption("这里只列词条，点右边的「查看」才展开音标、词组和例句。")
+        with col_clear:
+            if words:
+                if st.button("清除所有词库", key="clear_all_words"):
+                    st.session_state["confirm_clear"] = True
+
+        # 清除确认：需要二次确认，防止误删
+        if st.session_state.get("confirm_clear"):
+            st.warning(f"确定要删除全部 {len(words)} 个单词吗？此操作无法撤销。建议先去【说明与数据】导出备份。")
+            yes, no = st.columns([1, 1])
+            if yes.button("确认清除全部", key="confirm_clear_yes"):
+                data["words"] = []
+                save_data(data)
+                st.session_state["confirm_clear"] = False
+                st.success("已清除所有单词")
+                st.rerun()
+            if no.button("取消", key="confirm_clear_no"):
+                st.session_state["confirm_clear"] = False
+                st.rerun()
+
+        if not words:
+            st.info("错词本还是空的。去【词库包】开始背单词，背的时候忘了的词会自动收到这里。")
+        else:
+            keyword = st.text_input("搜索单词（输入一部分即可）",
+                                    placeholder="例如：abandon")
+            shown_words = [w for w in words
+                           if keyword.strip().lower() in w["word"].lower()]
+
+            st.caption(f"找到 {len(shown_words)} 个")
+            # 词库列表分页，避免上千行一次性渲染卡顿
+            lib_size = st.session_state.get("lib_page_size", 10)
+            lib_total = max(1, (len(shown_words) + lib_size - 1) // lib_size)
+            lib_page = st.session_state.get("lib_page", 1)
+            lib_page = max(1, min(lib_page, lib_total))
+            st.session_state["lib_page"] = lib_page
+            lib_words = shown_words[(lib_page - 1) * lib_size: lib_page * lib_size]
+
+            # 表头：与下面的行使用同一套列宽，保证严格对齐
+            h1, h2, h3, h4 = st.columns([2.2, 4.0, 2.2, 1.0], vertical_alignment="center")
+            with h1:
+                st.markdown('<div class="lib-head">单词</div>', unsafe_allow_html=True)
+            with h2:
+                st.markdown('<div class="lib-head">意思</div>', unsafe_allow_html=True)
+            with h3:
+                st.markdown('<div class="lib-head">复习进度</div>', unsafe_allow_html=True)
+            with h4:
+                st.markdown('<div class="lib-head">　</div>', unsafe_allow_html=True)
+            st.html('<div class="lib-sep"></div>')
+
+            for w in lib_words:
+                row = st.container(key=f"librow_{w['id']}")
+                c1, c2, c3, c4 = row.columns([2.2, 4.0, 2.2, 1.0], vertical_alignment="center")
+                with c1:
+                    st.markdown(f'<div class="lib-word">{esc(w["word"])}</div>',
+                                unsafe_allow_html=True)
+                with c2:
+                    st.markdown(f'<div class="lib-mean">{esc(w.get("meaning_cn")) or "—"}</div>',
+                                unsafe_allow_html=True)
+                with c3:
+                    stage_txt = STAGE_NAME.get(int(w.get("stage", 0)), "新词")
+                    st.markdown(
+                        f'<div class="lib-meta">{esc(stage_txt)} · {esc(w.get("next_review")) or "—"}</div>',
+                        unsafe_allow_html=True)
+                with c4:
+                    if st.button("查看", key=f"libview_{w['id']}", width="stretch"):
+                        st.session_state["lib_detail_id"] = w["id"]
+                        st.rerun()
+                st.html('<div class="lib-sep"></div>')
+
+            # 词库列表翻页
+            st.html('<div class="pager-anchor"></div>')
+            lp1, lp2, lp3, lp4 = st.columns([1, 2, 1, 1.4])
+            with lp1:
+                if st.button("上一页", key="lib_prev", disabled=lib_page <= 1):
+                    st.session_state["lib_page"] = lib_page - 1
+                    st.rerun()
+            with lp2:
+                st.caption(f"第 {lib_page} / {lib_total} 页")
+            with lp3:
+                if st.button("下一页", key="lib_next", disabled=lib_page >= lib_total):
+                    st.session_state["lib_page"] = lib_page + 1
+                    st.rerun()
+            with lp4:
+                new_lib_size = st.selectbox("每页", [10, 20, 50],
+                                            index=[10, 20, 50].index(lib_size),
+                                            key="lib_size_sel", label_visibility="collapsed")
+                if new_lib_size != lib_size:
+                    st.session_state["lib_page_size"] = new_lib_size
+                    st.session_state["lib_page"] = 1
+                    st.rerun()
 
 # ------------------------------ 词库包 -------------------------------------
 with tab_packs:
@@ -1202,7 +1241,7 @@ with tab_packs:
                             max_value=len(pack["words"]), value=0,
                             key=f"amt_{pack['name']}",
                         )
-                        import_btn = st.button("直接导入到我的词库", key=f"imp_{pack['name']}")
+                        import_btn = st.button("导入到错词本", key=f"imp_{pack['name']}")
                         for it in pack["words"][:5]:
                             st.markdown(f"**{it.get('word','')}** {it.get('phonetic','')}  \n"
                                         f"{it.get('meaning_cn','')}  \n"
@@ -1271,7 +1310,7 @@ with tab_data:
         "1. 去【添加单词】把生词加进来，支持一次粘贴很多个。\n"
         "2. 每天打开【今日复习】，先自己回忆，点「显示答案」对照，再选「记住了」或「忘了」。\n"
         "3. 点「记住了」后，软件按 1 → 2 → 4 → 7 → 15 → 30 → 60 → 120 天自动安排下次复习。\n"
-        "4. 想看一共收录了哪些词，去【我的词库】。"
+        "4. 想看收录了哪些错词，去【我的错词】；点「查看」才展开词组和例句。"
     )
 
     with st.expander("想让我（AI）帮你补全单词详情？"):
