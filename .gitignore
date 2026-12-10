@@ -13,3 +13,4 @@ assets/icon.iconset/
 
 # 本地启动器不需要上云
 启动生词本.command
+vocab_data.json
