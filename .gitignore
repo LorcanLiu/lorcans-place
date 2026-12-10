@@ -14,3 +14,10 @@ assets/icon.iconset/
 # 本地启动器不需要上云
 启动生词本.command
 vocab_data.json
+
+# 启动器内部辅助脚本（含本机绝对路径，不上传）
+_launch_detached.py
+
+# 本次批量处理的临时脚本与备份（不上传）
+_work/
+.backup_词库_20261210/

@@ -713,6 +713,9 @@ def render_word_card(w, revealed):
 
     phonetic = esc(w.get("phonetic"))
     phonetic_html = f'<div class="phonetic">{phonetic}</div>' if phonetic else ""
+    # 英音/美音：单词做 URL 编码后拼入有道发音接口（在下方独立 iframe 里渲染，支持 JS）
+    import urllib.parse
+    _word_q = urllib.parse.quote(str(w.get("word", "")).strip())
 
     cls = "art-card revealed" if revealed else "art-card masked"
     st.html(f"""
@@ -745,6 +748,47 @@ def render_word_card(w, revealed):
     </div>
     <div class="art-anchor"></div>
     """)
+
+    # 发音按钮放在独立 iframe 中：st.html 不执行 JS，只有 components.html 可以
+    if _word_q:
+        import streamlit.components.v1 as _components
+        _uk = f"https://dict.youdao.com/dictvoice?audio={_word_q}&type=1"
+        _us = f"https://dict.youdao.com/dictvoice?audio={_word_q}&type=2"
+        # 例句英文部分（" — " 之前），用 Google TTS 读整句；有道只读短词，长句会 500
+        _ex_btns = ""
+        for _i, _ex in enumerate(examples, 1):
+            _en_sentence = str(_ex).split("—")[0].strip()
+            if not _en_sentence:
+                continue
+            _q = urllib.parse.quote(_en_sentence)
+            _tts = f"https://fanyi.baidu.com/gettts?text={_q}&lan=en&spd=5"
+            _ex_btns += (
+                f'<button class="aud-btn" '
+                f'onclick="var a=new Audio();a.referrerPolicy=\'no-referrer\';a.src=\'{_tts}\';'
+                f'a.onerror=function()'
+                f'{{alert(\'例句朗读失败，请检查网络\')}};a.play()">🔊 例句{_i}</button>'
+            )
+        _ex_row = (f'<div class="aud">'
+                   f'<span class="aud-lab">EXAMPLE · 例句</span>{_ex_btns}</div>') if _ex_btns else ""
+        _components.html(f"""
+        <meta name="referrer" content="no-referrer">
+        <style>
+          html,body{{margin:0;padding:0;background:#FFFCF5;overflow:hidden;}}
+          .aud{{display:flex;gap:8px;align-items:center;padding:6px 26px 4px;flex-wrap:wrap;}}
+          .aud-lab{{font:11px Georgia,serif;letter-spacing:2px;color:#8A6C42;min-width:112px;}}
+          .aud-btn{{font:13px Georgia,"Songti SC",serif;color:#8A6C42;background:transparent;
+            border:1px solid #8A6C42;border-radius:999px;padding:5px 14px;cursor:pointer;
+            transition:background .15s,color .15s;}}
+          .aud-btn:hover{{background:#8A6C42;color:#fff;}}
+          .aud-btn:active{{transform:scale(.94);}}
+        </style>
+        <div class="aud">
+          <span class="aud-lab">PRONUNCIATION · 发音</span>
+          <button class="aud-btn" onclick="new Audio('{_uk}').play()">🔊 英音</button>
+          <button class="aud-btn" onclick="new Audio('{_us}').play()">🔊 美音</button>
+        </div>
+        {_ex_row}
+        """, height=84 if _ex_btns else 46)
 
 
 # ---------------------------------------------------------------------------
