@@ -752,9 +752,17 @@ def render_word_card(w, revealed):
     # 发音按钮放在独立 iframe 中：st.html 不执行 JS，只有 components.html 可以
     if _word_q:
         import streamlit.components.v1 as _components
+        import hashlib as _hl
+        # 本地音频优先（edge-tts 预生成，稳定）；md5 命名，与 gen_audio.py 一致
+        _key = str(w.get("word", "")).strip().lower().encode("utf-8")
+        _h = _hl.md5(_key).hexdigest()
+        _local_uk = f"app/static/audio/{_h}_uk.mp3"
+        _local_us = f"app/static/audio/{_h}_us.mp3"
+        # 在线兜底（本地音频尚未生成时用）
         _uk = f"https://dict.youdao.com/dictvoice?audio={_word_q}&type=1"
         _us = f"https://dict.youdao.com/dictvoice?audio={_word_q}&type=2"
-        # 例句英文部分（" — " 之前），用 Google TTS 读整句；有道只读短词，长句会 500
+        _fallback = f"https://fanyi.baidu.com/gettts?text={_word_q}&lan=en&spd=5"
+        # 例句英文部分（" — " 之前），用百度 TTS 读整句
         _ex_btns = ""
         for _i, _ex in enumerate(examples, 1):
             _en_sentence = str(_ex).split("—")[0].strip()
@@ -763,10 +771,7 @@ def render_word_card(w, revealed):
             _q = urllib.parse.quote(_en_sentence)
             _tts = f"https://fanyi.baidu.com/gettts?text={_q}&lan=en&spd=5"
             _ex_btns += (
-                f'<button class="aud-btn" '
-                f'onclick="var a=new Audio();a.referrerPolicy=\'no-referrer\';a.src=\'{_tts}\';'
-                f'a.onerror=function()'
-                f'{{alert(\'例句朗读失败，请检查网络\')}};a.play()">🔊 例句{_i}</button>'
+                f'<button class="aud-btn" onclick="sayOnline(\'{_tts}\')">🔊 例句{_i}</button>'
             )
         _ex_row = (f'<div class="aud">'
                    f'<span class="aud-lab">EXAMPLE · 例句</span>{_ex_btns}</div>') if _ex_btns else ""
@@ -782,10 +787,22 @@ def render_word_card(w, revealed):
           .aud-btn:hover{{background:#8A6C42;color:#fff;}}
           .aud-btn:active{{transform:scale(.94);}}
         </style>
+        <script>
+        function sayLocal(localUrl, onlineUrl, fallbackUrl){{
+          var a=new Audio(localUrl);
+          a.onerror=function(){{ sayOnline(onlineUrl, fallbackUrl); }};
+          a.play();
+        }}
+        function sayOnline(url, fallbackUrl){{
+          var b=new Audio(); b.referrerPolicy='no-referrer';
+          b.onerror=function(){{ if(fallbackUrl){{var c=new Audio();c.referrerPolicy='no-referrer';c.src=fallbackUrl;c.play();}} }};
+          b.src=url; b.play();
+        }}
+        </script>
         <div class="aud">
           <span class="aud-lab">PRONUNCIATION · 发音</span>
-          <button class="aud-btn" onclick="new Audio('{_uk}').play()">🔊 英音</button>
-          <button class="aud-btn" onclick="new Audio('{_us}').play()">🔊 美音</button>
+          <button class="aud-btn" onclick="sayLocal('{_local_uk}','{_uk}','{_fallback}')">🔊 英音</button>
+          <button class="aud-btn" onclick="sayLocal('{_local_us}','{_us}','{_fallback}')">🔊 美音</button>
         </div>
         {_ex_row}
         """, height=84 if _ex_btns else 46)
